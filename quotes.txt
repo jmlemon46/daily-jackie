@@ -1,0 +1,6 @@
+# One Jackie quote per line. Lines starting with # are ignored.
+# Every quote becomes its own frame, paired with a Jackie photo.
+# Replace these placeholders with the real classics:
+Certified Banger!
+Meet me at Thad's
+When I was in Panama...

@@ -1,0 +1,32 @@
+name: Build Jackie frames
+
+on:
+  push:
+    paths:
+      - "photos/**"
+      - "quotes.txt"
+      - "tools/**"
+      - "fonts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get install -y fonts-dejavu-core
+      - run: pip install pillow pillow-heif
+      - run: python tools/build_frames.py
+      - name: Commit frames
+        run: |
+          git config user.name "jackie-bot"
+          git config user.email "jackie-bot@users.noreply.github.com"
+          git add frames previews
+          git diff --cached --quiet || git commit -m "Rebuild Jackie frames"
+          git push

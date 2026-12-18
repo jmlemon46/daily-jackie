@@ -1,0 +1,196 @@
+/*
+ * Daily Jackie — ELECROW CrowPanel ESP32-S3 4.2" E-Paper (400x300, SSD1683)
+ *
+ * Every morning: wake -> join Wi-Fi -> download a random Jackie frame -> show it -> deep sleep.
+ * The picture stays on screen with no power. Press RESET any time for a bonus Jackie.
+ *
+ * First boot (or new Wi-Fi): the screen shows setup steps. Join the "Daily-Jackie-Setup"
+ * Wi-Fi network from a phone, pick the home Wi-Fi, done.
+ *
+ * Arduino IDE setup:
+ *   Board:   "ESP32S3 Dev Module"   (esp32 by Espressif, Boards Manager)
+ *            PSRAM: "OPI PSRAM", Partition: "Huge APP (3MB No OTA)"
+ *   Libraries (Library Manager): GxEPD2 (Jean-Marc Zingg), WiFiManager (tzapu)
+ */
+
+#include <WiFi.h>
+#include <WiFiManager.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <SPI.h>
+#include <GxEPD2_BW.h>
+#include <Fonts/FreeSansBold12pt7b.h>
+#include <Fonts/FreeSans9pt7b.h>
+#include <time.h>
+
+// ======================= EDIT THESE =======================
+// Raw URL of the frames/ folder in your GitHub repo (keep the trailing slash).
+#define FRAMES_URL "https://raw.githubusercontent.com/YOUR_GITHUB_USER/daily-jackie/main/frames/"
+// Time zone (POSIX). Eastern: "EST5EDT,M3.2.0,M11.1.0"  Central: "CST6CDT,M3.2.0,M11.1.0"
+#define TZ_INFO "EST5EDT,M3.2.0,M11.1.0"
+#define WAKE_HOUR 7          // new Jackie every day at 7:00 local time
+#define SCREEN_ROTATION 0    // set to 2 if the image shows upside down
+// ==========================================================
+
+// CrowPanel 4.2" e-paper pins
+#define EPD_PWR 7
+#define EPD_MOSI 11
+#define EPD_SCK 12
+#define EPD_CS 45
+#define EPD_DC 46
+#define EPD_RST 47
+#define EPD_BUSY 48
+
+// SSD1683 400x300 panel. If the screen stays blank, try GxEPD2_420_GDEY042T81 instead.
+GxEPD2_BW<GxEPD2_420_GYE042A87, GxEPD2_420_GYE042A87::HEIGHT>
+    display(GxEPD2_420_GYE042A87(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));
+
+static const int W = 400, H = 300, FRAME_BYTES = W * H / 8;
+static uint8_t frame[FRAME_BYTES];
+RTC_DATA_ATTR int lastIndex = -1;  // survives deep sleep, so we avoid repeats
+
+void displayOn() {
+  pinMode(EPD_PWR, OUTPUT);
+  digitalWrite(EPD_PWR, HIGH);
+  delay(10);
+  SPI.begin(EPD_SCK, -1, EPD_MOSI, EPD_CS);
+  display.init(115200, true, 2, false, SPI, SPISettings(4000000, MSBFIRST, SPI_MODE0));
+  display.setRotation(SCREEN_ROTATION);
+}
+
+void displayOff() {
+  display.hibernate();
+  digitalWrite(EPD_PWR, LOW);
+}
+
+void showMessage(const char *title, const char *line1, const char *line2 = "",
+                 const char *line3 = "") {
+  display.setFullWindow();
+  display.firstPage();
+  do {
+    display.fillScreen(GxEPD_WHITE);
+    display.setTextColor(GxEPD_BLACK);
+    display.setFont(&FreeSansBold12pt7b);
+    display.setCursor(20, 60);
+    display.print(title);
+    display.setFont(&FreeSans9pt7b);
+    display.setCursor(20, 120); display.print(line1);
+    display.setCursor(20, 150); display.print(line2);
+    display.setCursor(20, 180); display.print(line3);
+  } while (display.nextPage());
+}
+
+void showFrame() {
+  display.setFullWindow();
+  display.firstPage();
+  do {
+    display.fillScreen(GxEPD_WHITE);
+    display.drawBitmap(0, 0, frame, W, H, GxEPD_BLACK);
+  } while (display.nextPage());
+}
+
+void sleepSeconds(uint64_t secs) {
+  Serial.printf("Sleeping %llu s\n", secs);
+  displayOff();
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  esp_sleep_enable_timer_wakeup(secs * 1000000ULL);
+  esp_deep_sleep_start();
+}
+
+uint64_t secondsUntilWakeHour() {
+  configTzTime(TZ_INFO, "pool.ntp.org", "time.nist.gov");
+  struct tm now;
+  if (!getLocalTime(&now, 15000)) return 24ULL * 3600;  // no clock? just wait a day
+  struct tm target = now;
+  target.tm_hour = WAKE_HOUR;
+  target.tm_min = 0;
+  target.tm_sec = 30;
+  time_t nowT = mktime(&now);
+  time_t targetT = mktime(&target);
+  if (targetT <= nowT + 60) {
+    target.tm_mday += 1;  // mktime normalizes month/year rollover
+    target.tm_isdst = -1;
+    targetT = mktime(&target);
+  }
+  return (uint64_t)(targetT - nowT);
+}
+
+// GET a URL; fills `out` up to maxLen bytes. Returns bytes read, or -1.
+int httpGet(const String &url, uint8_t *out, int maxLen) {
+  WiFiClientSecure client;
+  client.setInsecure();  // it's a party gag, not a bank
+  HTTPClient http;
+  http.setTimeout(15000);
+  if (!http.begin(client, url)) return -1;
+  int code = http.GET();
+  if (code != HTTP_CODE_OK) {
+    Serial.printf("HTTP %d for %s\n", code, url.c_str());
+    http.end();
+    return -1;
+  }
+  WiFiClient *stream = http.getStreamPtr();
+  int got = 0;
+  unsigned long start = millis();
+  while (got < maxLen && millis() - start < 20000) {
+    int avail = stream->available();
+    if (avail > 0) {
+      got += stream->readBytes(out + got, min(avail, maxLen - got));
+    } else if (!http.connected()) {
+      break;
+    } else {
+      delay(5);
+    }
+  }
+  http.end();
+  return got;
+}
+
+void onPortalStart(WiFiManager *) {
+  showMessage("Daily Jackie: Wi-Fi setup",
+              "1. Phone: join Wi-Fi Daily-Jackie-Setup",
+              "2. Tap Configure WiFi, pick your network",
+              "3. Jackie arrives right after!");
+}
+
+void setup() {
+  Serial.begin(115200);
+  displayOn();
+
+  WiFiManager wm;
+  wm.setAPCallback(onPortalStart);
+  wm.setConfigPortalTimeout(600);  // 10 min to finish setup, then retry later
+  wm.setConnectTimeout(30);
+  if (!wm.autoConnect("Daily-Jackie-Setup")) {
+    showMessage("Jackie can't reach Wi-Fi", "Will try again in an hour.",
+                "Press RESET to run setup again.");
+    sleepSeconds(3600);
+  }
+
+  // How many frames are there?
+  uint8_t countBuf[16] = {0};
+  int n = httpGet(String(FRAMES_URL) + "count.txt", countBuf, sizeof(countBuf) - 1);
+  int count = n > 0 ? atoi((char *)countBuf) : 0;
+  if (count <= 0) {
+    if (lastIndex < 0) showMessage("Jackie is running late", "Couldn't download photos.",
+                                   "Will try again in an hour.");
+    sleepSeconds(3600);  // keep yesterday's Jackie on screen if we had one
+  }
+
+  // Pick a random frame, avoiding the one shown last time
+  int idx = esp_random() % count;
+  if (count > 1 && idx == lastIndex) idx = (idx + 1 + esp_random() % (count - 1)) % count;
+
+  if (httpGet(String(FRAMES_URL) + idx + ".bin", frame, FRAME_BYTES) != FRAME_BYTES) {
+    if (lastIndex < 0) showMessage("Jackie is running late", "Download failed.",
+                                   "Will try again in an hour.");
+    sleepSeconds(3600);
+  }
+
+  showFrame();
+  lastIndex = idx;
+  Serial.printf("Showing frame %d of %d\n", idx, count);
+  sleepSeconds(secondsUntilWakeHour());
+}
+
+void loop() {}
