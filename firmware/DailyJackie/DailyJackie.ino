@@ -25,7 +25,7 @@
 
 // ======================= EDIT THESE =======================
 // Raw URL of the frames/ folder in your GitHub repo (keep the trailing slash).
-#define FRAMES_URL "https://raw.githubusercontent.com/YOUR_GITHUB_USER/daily-jackie/main/frames/"
+#define FRAMES_URL "https://raw.githubusercontent.com/jmlemon46/daily-jackie/main/frames/"
 // Time zone (POSIX). Eastern: "EST5EDT,M3.2.0,M11.1.0"  Central: "CST6CDT,M3.2.0,M11.1.0"
 #define TZ_INFO "EST5EDT,M3.2.0,M11.1.0"
 #define WAKE_HOUR 7          // new Jackie every day at 7:00 local time
