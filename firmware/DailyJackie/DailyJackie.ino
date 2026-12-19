@@ -68,7 +68,8 @@ void displayOn() {
   digitalWrite(EPD_PWR, HIGH);
   delay(10);
   SPI.begin(EPD_SCK, -1, EPD_MOSI, EPD_CS);
-  display.init(115200, true, 2, false, SPI, SPISettings(4000000, MSBFIRST, SPI_MODE0));
+  // initial=false: skip GxEPD2's extra clearing refresh; every draw here is a full refresh anyway
+  display.init(115200, false, 2, false, SPI, SPISettings(4000000, MSBFIRST, SPI_MODE0));
   display.setRotation(SCREEN_ROTATION);
 }
 
@@ -165,6 +166,8 @@ int httpGet(const String &url, uint8_t *out, int maxLen) {
     http.end();
     return -1;
   }
+  int size = http.getSize();  // Content-Length; stop as soon as we have it all
+  if (size > 0 && size < maxLen) maxLen = size;
   WiFiClient *stream = http.getStreamPtr();
   int got = 0;
   unsigned long start = millis();
