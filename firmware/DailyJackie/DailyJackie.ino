@@ -23,6 +23,7 @@
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSans9pt7b.h>
 #include <time.h>
+#include "driver/rtc_io.h"
 
 // ======================= EDIT THESE =======================
 // Raw URL of the frames/ folder in your GitHub repo (keep the trailing slash).
@@ -49,6 +50,10 @@
 #define EPD_DC 46
 #define EPD_RST 47
 #define EPD_BUSY 48
+
+// Side buttons (active LOW): EXIT=1, MENU=2, dial down=4, dial press=5, dial up=6.
+// Pressing any of them wakes the frame for a bonus Jackie.
+static const gpio_num_t BUTTONS[] = {GPIO_NUM_1, GPIO_NUM_2, GPIO_NUM_4, GPIO_NUM_5, GPIO_NUM_6};
 
 // SSD1683 400x300 panel. If the screen stays blank, try GxEPD2_420_GDEY042T81 instead.
 GxEPD2_BW<GxEPD2_420_GYE042A87, GxEPD2_420_GYE042A87::HEIGHT>
@@ -104,6 +109,28 @@ void sleepSeconds(uint64_t secs) {
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   esp_sleep_enable_timer_wakeup(secs * 1000000ULL);
+
+  // Wake on any side button. Wait (up to 3 s) for buttons to be released first,
+  // so the press that woke us doesn't immediately wake us again.
+  uint64_t mask = 0;
+  for (gpio_num_t b : BUTTONS) {
+    rtc_gpio_deinit(b);  // still RTC-routed if we woke from deep sleep
+    pinMode(b, INPUT_PULLUP);
+    mask |= 1ULL << b;
+  }
+  for (unsigned long t = millis(); millis() - t < 3000;) {
+    bool anyDown = false;
+    for (gpio_num_t b : BUTTONS) anyDown |= digitalRead(b) == LOW;
+    if (!anyDown) break;
+    delay(20);
+  }
+  for (gpio_num_t b : BUTTONS) {
+    rtc_gpio_init(b);
+    rtc_gpio_set_direction(b, RTC_GPIO_MODE_INPUT_ONLY);
+    rtc_gpio_pullup_en(b);
+    rtc_gpio_pulldown_dis(b);
+  }
+  esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
   esp_deep_sleep_start();
 }
 
