@@ -14,6 +14,7 @@
  */
 
 #include <WiFi.h>
+#include <WiFiMulti.h>
 #include <WiFiManager.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
@@ -31,6 +32,14 @@
 #define WAKE_HOUR 7          // new Jackie every day at 7:00 local time
 #define SCREEN_ROTATION 0    // set to 2 if the image shows upside down
 // ==========================================================
+
+// Known Wi-Fi networks (e.g. home + office) live in secrets.h next to this file.
+// Copy secrets.example.h to secrets.h and fill it in. secrets.h is never committed.
+// If none of them is in range, the phone setup portal takes over as before.
+#if __has_include("secrets.h")
+#include "secrets.h"
+#define HAVE_KNOWN_WIFI 1
+#endif
 
 // CrowPanel 4.2" e-paper pins
 #define EPD_PWR 7
@@ -146,6 +155,23 @@ int httpGet(const String &url, uint8_t *out, int maxLen) {
   return got;
 }
 
+// Try every network in secrets.h; joins whichever one is in range (strongest wins).
+bool connectKnownWifi() {
+#ifdef HAVE_KNOWN_WIFI
+  WiFiMulti multi;
+  for (auto &net : KNOWN_WIFI) multi.addAP(net[0], net[1]);
+  WiFi.mode(WIFI_STA);
+  for (int attempt = 0; attempt < 3; attempt++) {
+    if (multi.run(10000) == WL_CONNECTED) {
+      Serial.printf("Joined known Wi-Fi: %s\n", WiFi.SSID().c_str());
+      return true;
+    }
+  }
+  Serial.println("No known Wi-Fi in range, falling back to setup portal");
+#endif
+  return false;
+}
+
 void onPortalStart(WiFiManager *) {
   showMessage("Daily Jackie: Wi-Fi setup",
               "1. Phone: join Wi-Fi Daily-Jackie-Setup",
@@ -157,14 +183,16 @@ void setup() {
   Serial.begin(115200);
   displayOn();
 
-  WiFiManager wm;
-  wm.setAPCallback(onPortalStart);
-  wm.setConfigPortalTimeout(600);  // 10 min to finish setup, then retry later
-  wm.setConnectTimeout(30);
-  if (!wm.autoConnect("Daily-Jackie-Setup")) {
-    showMessage("Jackie can't reach Wi-Fi", "Will try again in an hour.",
-                "Press RESET to run setup again.");
-    sleepSeconds(3600);
+  if (!connectKnownWifi()) {
+    WiFiManager wm;
+    wm.setAPCallback(onPortalStart);
+    wm.setConfigPortalTimeout(600);  // 10 min to finish setup, then retry later
+    wm.setConnectTimeout(30);
+    if (!wm.autoConnect("Daily-Jackie-Setup")) {
+      showMessage("Jackie can't reach Wi-Fi", "Will try again in an hour.",
+                  "Press RESET to run setup again.");
+      sleepSeconds(3600);
+    }
   }
 
   // How many frames are there?

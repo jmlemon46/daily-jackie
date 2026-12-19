@@ -40,6 +40,8 @@ photos/ + quotes.txt  --(GitHub Action)-->  frames/*.bin  --(daily Wi-Fi downloa
 
 If they ever change Wi-Fi, the setup screen comes back on its own.
 
+**Pre-loading known networks (e.g. home + office):** copy `firmware/DailyJackie/secrets.example.h` to `secrets.h`, fill in the names and passwords, and reflash. The frame joins whichever one is in range and only shows the setup screen if none are. `secrets.h` is git-ignored, so passwords never reach the public repo.
+
 ## Adding more Jackie later
 
 Upload photos to `photos/` or edit `quotes.txt` on github.com (Add file → Upload files).
