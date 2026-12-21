@@ -11,8 +11,9 @@ Output:
   frames/count.txt  how many frames exist
   previews/N.png    what each frame will look like on the screen
 
-Each photo becomes one full-bleed "photo" frame. Each quote becomes one
-"quote" frame, paired with a photo (cycling through them).
+Every frame is a photo paired with a quote. There is one frame per photo;
+quotes are reused when there are fewer quotes than photos (and photos are
+reused if there are more quotes than photos), so nothing is left out.
 """
 from __future__ import annotations
 
@@ -92,7 +93,7 @@ def fit_quote(d: ImageDraw.ImageDraw, quote: str, box_w: int, box_h: int):
 
 
 def quote_frame(photo: Path, quote: str) -> Image.Image:
-    pw = 160
+    pw = 180  # ~0.6 aspect, close to typical portrait phone crops
     canvas = Image.new("L", (W, H), 255)
     canvas.paste(prep_photo(photo, (pw, H)), (0, 0))
     d = ImageDraw.Draw(canvas)
@@ -133,11 +134,13 @@ def main() -> int:
         print("No photos in photos/ — add some Jackie pics first.", file=sys.stderr)
         return 1
 
+    if not quotes:
+        print("No quotes in quotes.txt — every photo needs a quote.", file=sys.stderr)
+        return 1
+
     frames: list[Image.Image] = []
-    for i, p in enumerate(photos, 1):
-        frames.append(photo_frame(p, i))
-    for i, q in enumerate(quotes):
-        frames.append(quote_frame(photos[i % len(photos)], q))
+    for k in range(max(len(photos), len(quotes))):
+        frames.append(quote_frame(photos[k % len(photos)], quotes[k % len(quotes)]))
 
     FRAMES.mkdir(exist_ok=True)
     PREVIEWS.mkdir(exist_ok=True)
