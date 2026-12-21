@@ -147,6 +147,28 @@ module crush_rib(x, y, dx, dy) {   // small vertical rib on a plate edge, pointi
         translate([0,0,0.8]) cylinder(r=0.8, h=BP-0.8);
     }
 }
+// Spring clip: a flexible finger cut into the plate edge, with a ramped bump at its free tip.
+// Local coords: plate edge along +y at x = 0, plate material at x >= 0, outward = -x.
+SPR_W = 2.0;    // finger width (in-plane; this is the direction it flexes)
+SPR_L = 22;     // finger length
+SPR_INT = 0.7;  // how far the bump reaches past the frame wall (nominal); tolerates a looser print
+module spring_bump() {
+    reach = FIT + SPR_INT;
+    hull() {
+        translate([-reach, SPR_L-5, 1.4]) cube([reach, 4, BP-1.4]);
+        translate([-0.01, SPR_L-5, 0]) cube([0.01, 4, 0.01]);   // lead-in toward the inserted face
+    }
+}
+module spring_cut() {
+    translate([SPR_W, 0, -0.01]) cube([1.0, SPR_L+1, BP+0.02]);       // slot behind the finger
+    translate([-1, SPR_L, -0.01]) cube([SPR_W+1.01, 1.0, BP+0.02]);   // frees the tip
+}
+module at_springs(PX0, PY0, PWd, PHd) {
+    for (y=[DY0+49]) translate([PX0, y, DZ]) children();                        // left edge
+    for (y=[DY0+12, DY0+49]) translate([PX0+PWd, y, DZ]) mirror([1,0,0]) children();  // right edge
+    for (x=[DX0+18]) translate([x, PY0+PHd, DZ]) rotate([0,0,-90]) children();  // top edge
+}
+
 module back_body() {
     PX0 = IX0 + FIT; PY0 = IY0 + FIT;
     PWd = IW - 2*FIT; PHd = PHh - 2*FIT;
@@ -155,8 +177,8 @@ module back_body() {
             translate([PX0, PY0, DZ]) cube([PWd, PHd, BP]);
             // crush ribs: kept clear of the corner screw reliefs and the top-edge header relief
             for (x=[OW/2-30, OW/2+30]) crush_rib(x, PY0, 0, -1);       // bottom edge
-            for (x=[DX0+24, DX0+48])   crush_rib(x, PY0+PHd, 0, 1);    // top edge
             for (y=[DY0+8, DY0+78])    { crush_rib(PX0, y, -1, 0); crush_rib(PX0+PWd, y, 1, 0); }
+            at_springs(PX0, PY0, PWd, PHd) spring_bump();
             intersection() {
                 difference() {
                     hull() {
@@ -170,6 +192,7 @@ module back_body() {
                 floor_keep();
             }
         }
+        at_springs(PX0, PY0, PWd, PHd) spring_cut();
         // battery cavity, open toward the device (the device's back closes it)
         translate([CAV_X0, CAV_Y0, DZ-0.01]) rbox([CAV_W, CAV_H, CAV_D+0.01], 2);
         // wire groove: left gap -> cavity

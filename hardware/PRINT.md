@@ -56,7 +56,7 @@ These figures come from slicing in Bambu Studio 2.9 with the settings above, whi
    - keep the pin's disc flat against the wall while you lower it.
 3. **Back piece.** Press it in flat side first, with the block facing out:
    - the long foot goes at the bottom, on the side with the wider frame border;
-   - push until it's flush. Small ribs on its edges hold it.
+   - push until it's flush. Four springy clips cut into its edges (thin fingers with a bump at the tip) press against the frame walls and hold it in.
 4. **Test.** Stand it up and press the pin: the next Jackie should appear. To keep the frame from sliding, steady it with a finger on the opposite side.
 
 ### Choosing a pin
@@ -77,8 +77,8 @@ TinyCircuits ASR00012, 1000 mAh, 40 × 30 × 8 mm.
 
 ## Fit notes
 
-- **Back piece too tight:** shave the small ribs on its edges with a knife. They're meant to crush a little.
-- **Back piece too loose:** put a strip of tape along its top and bottom edges.
+- **Back piece too tight:** shave a little off the bumps on the clip tips, or the small ribs on its edges.
+- **Back piece too loose:** put a strip of tape on the clip bumps. If it's still loose, raise `SPR_INT` in the `.scad` file and reprint the back.
 - **Pin sticks in its hole:** twist a 5 mm drill bit through the hole by hand, or sand the shaft.
 - **USB-C cable:** the opening fits plugs up to about 14 × 8 mm.
 - **Window:** it overlaps the photo by 0.7 mm on each side, so the device's own border never shows.
@@ -95,4 +95,5 @@ Variables in the `.scad` file, if something needs changing:
 | `c` | Pocket clearance |
 | `FIT` | Back piece edge clearance |
 | `CRUSH` | Rib press-fit |
+| `SPR_INT` | How hard the back piece's spring clips grip |
 | `LEAN` | Stand angle |
