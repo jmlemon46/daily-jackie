@@ -1,8 +1,8 @@
 /*
  * Daily Jackie — ELECROW CrowPanel ESP32-S3 4.2" E-Paper (400x300, SSD1683)
  *
- * Every morning: wake -> join Wi-Fi -> download a random Jackie frame -> show it -> deep sleep.
- * The picture stays on screen with no power. Press RESET any time for a bonus Jackie.
+ * Every morning: wake -> join Wi-Fi -> download the next Jackie frame -> show it -> deep sleep.
+ * The picture stays on screen with no power. Press a side button any time for the next Jackie.
  *
  * First boot (or new Wi-Fi): the screen shows setup steps. Join the "Daily-Jackie-Setup"
  * Wi-Fi network from a phone, pick the home Wi-Fi, done.
@@ -17,6 +17,7 @@
 #include <WiFiMulti.h>
 #include <WiFiManager.h>
 #include <HTTPClient.h>
+#include <Preferences.h>
 #include <WiFiClientSecure.h>
 #include <SPI.h>
 #include <GxEPD2_BW.h>
@@ -52,7 +53,7 @@
 #define EPD_BUSY 48
 
 // Side buttons (active LOW): EXIT=1, MENU=2, dial down=4, dial press=5, dial up=6.
-// Pressing any of them wakes the frame for a bonus Jackie.
+// Pressing any of them wakes the frame and shows the next Jackie.
 static const gpio_num_t BUTTONS[] = {GPIO_NUM_1, GPIO_NUM_2, GPIO_NUM_4, GPIO_NUM_5, GPIO_NUM_6};
 
 // SSD1683 400x300 panel. If the screen stays blank, try GxEPD2_420_GDEY042T81 instead.
@@ -61,7 +62,7 @@ GxEPD2_BW<GxEPD2_420_GYE042A87, GxEPD2_420_GYE042A87::HEIGHT>
 
 static const int W = 400, H = 300, FRAME_BYTES = W * H / 8;
 static uint8_t frame[FRAME_BYTES];
-RTC_DATA_ATTR int lastIndex = -1;  // survives deep sleep, so we avoid repeats
+RTC_DATA_ATTR int lastIndex = -1;  // frame on screen; survives deep sleep, -1 after power-on or RESET
 
 void displayOn() {
   pinMode(EPD_PWR, OUTPUT);
@@ -235,9 +236,12 @@ void setup() {
     sleepSeconds(3600);  // keep yesterday's Jackie on screen if we had one
   }
 
-  // Pick a random frame, avoiding the one shown last time
-  int idx = esp_random() % count;
-  if (count > 1 && idx == lastIndex) idx = (idx + 1 + esp_random() % (count - 1)) % count;
+  // Go in order. Power-on or RESET shows frame 0 (the title design); every wake or button
+  // press after that continues from the saved place, which survives losing power.
+  Preferences prefs;
+  prefs.begin("jackie", false);
+  const bool freshStart = lastIndex < 0;
+  int idx = freshStart ? 0 : (prefs.getInt("last", 0) + 1) % count;
 
   if (httpGet(String(FRAMES_URL) + idx + ".bin", frame, FRAME_BYTES) != FRAME_BYTES) {
     if (lastIndex < 0) showMessage("Jackie is running late", "Download failed.",
@@ -247,6 +251,8 @@ void setup() {
 
   showFrame();
   lastIndex = idx;
+  if (!freshStart) prefs.putInt("last", idx);
+  prefs.end();
   Serial.printf("Showing frame %d of %d\n", idx, count);
   sleepSeconds(secondsUntilWakeHour());
 }

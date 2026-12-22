@@ -155,7 +155,7 @@ def main() -> int:
         frames.append(quote_frame(photos[k % len(photos)], quotes[k % len(quotes)]))
 
     designs = sorted(p for p in FULLSCREEN.glob("*") if p.suffix.lower() in EXTS)
-    frames.extend(fullscreen_frame(p) for p in designs)
+    frames = [fullscreen_frame(p) for p in designs] + frames  # first, so frame 0 is the title screen
 
     FRAMES.mkdir(exist_ok=True)
     PREVIEWS.mkdir(exist_ok=True)

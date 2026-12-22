@@ -13,8 +13,8 @@ photos/ + quotes.txt  --(GitHub Action)-->  frames/*.bin  --(daily Wi-Fi downloa
 
 - Each photo becomes a full-screen "DAILY JACKIE #n" frame.
 - Each quote becomes a frame with a Jackie photo beside it.
-- Every day at 7:00 the frame wakes up and shows a random one, never the same twice in a row.
-- Pressing **RESET** on the back shows a bonus Jackie right away.
+- Every day at 7:00 the frame wakes up and shows the next one, in order. Plugging it in or pressing RESET shows the title design first, then it carries on where it left off.
+- Pressing any **side button** shows the next Jackie right away.
 
 ## One-time setup (you)
 
