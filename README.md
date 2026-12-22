@@ -44,7 +44,7 @@ If they ever change Wi-Fi, the setup screen comes back on its own.
 
 ## Adding more Jackie later
 
-Upload photos to `photos/` or edit `quotes.txt` on github.com (Add file → Upload files).
+Upload photos to `photos/`, finished 400×300 designs to `fullscreen/` (shown as-is, no quote), or edit `quotes.txt` on github.com (Add file → Upload files).
 The Action rebuilds everything, and the frame picks up new ones on its next morning wake. The recipient doesn't have to do anything.
 
 To test locally: `pip install pillow pillow-heif && python tools/build_frames.py`

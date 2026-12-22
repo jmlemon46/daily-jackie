@@ -4,6 +4,7 @@ Build Daily Jackie frames for the CrowPanel 4.2" e-paper (400x300, 1-bit).
 
 Input:
   photos/      any .jpg/.jpeg/.png/.webp/.heic of Jackie
+  fullscreen/  finished 400x300 designs, shown as-is with no quote added
   quotes.txt   one Jackie quote per line (blank lines and lines starting with # ignored)
 
 Output:
@@ -11,7 +12,7 @@ Output:
   frames/count.txt  how many frames exist
   previews/N.png    what each frame will look like on the screen
 
-Every frame is a photo paired with a quote. There is one frame per photo;
+Every photo is paired with a quote. There is one frame per photo;
 quotes are reused when there are fewer quotes than photos (and photos are
 reused if there are more quotes than photos), so nothing is left out.
 """
@@ -34,6 +35,7 @@ W, H = 400, 300
 ROOT = Path(__file__).resolve().parent.parent
 PHOTOS = ROOT / "photos"
 QUOTES = ROOT / "quotes.txt"
+FULLSCREEN = ROOT / "fullscreen"
 FRAMES = ROOT / "frames"
 PREVIEWS = ROOT / "previews"
 EXTS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp", ".gif"}
@@ -115,6 +117,16 @@ def quote_frame(photo: Path, quote: str) -> Image.Image:
     return canvas
 
 
+def fullscreen_frame(path: Path) -> Image.Image:
+    """A finished design: fit to the screen, snap near-black/near-white so text stays crisp."""
+    img = ImageOps.exif_transpose(Image.open(path)).convert("RGBA")
+    img = Image.alpha_composite(Image.new("RGBA", img.size, "white"), img).convert("L")
+    img = ImageOps.pad(img, (W, H), Image.LANCZOS, color=255)
+    img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=80, threshold=2))
+    lo, hi, gamma = 45, 235, 0.55  # gamma < 1 lifts mid-tones, so shaded faces stay readable
+    return img.point(lambda v: round(255 * max(0.0, min(1.0, (v - lo) / (hi - lo))) ** gamma))
+
+
 def to_bin(img: Image.Image) -> bytes:
     """Dither to 1-bit and pack: MSB first, 1 = black (what Adafruit GFX drawBitmap expects)."""
     bw = img.convert("1")  # Floyd-Steinberg dither
@@ -142,6 +154,9 @@ def main() -> int:
     for k in range(max(len(photos), len(quotes))):
         frames.append(quote_frame(photos[k % len(photos)], quotes[k % len(quotes)]))
 
+    designs = sorted(p for p in FULLSCREEN.glob("*") if p.suffix.lower() in EXTS)
+    frames.extend(fullscreen_frame(p) for p in designs)
+
     FRAMES.mkdir(exist_ok=True)
     PREVIEWS.mkdir(exist_ok=True)
     for old in list(FRAMES.glob("*.bin")) + list(PREVIEWS.glob("*.png")):
@@ -152,7 +167,7 @@ def main() -> int:
         (FRAMES / f"{n}.bin").write_bytes(data)
         img.convert("1").save(PREVIEWS / f"{n}.png")
     (FRAMES / "count.txt").write_text(f"{len(frames)}\n")
-    print(f"Built {len(frames)} frames ({len(photos)} photos, {len(quotes)} quotes).")
+    print(f"Built {len(frames)} frames ({len(photos)} photos, {len(quotes)} quotes, {len(designs)} full-screen).")
     return 0
 
 

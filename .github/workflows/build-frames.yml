@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "photos/**"
+      - "fullscreen/**"
       - "quotes.txt"
       - "tools/**"
       - "fonts/**"
